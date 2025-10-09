@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """
-Script para criar o primeiro usuário administrativo no sistema.
+Script para criar o primeiro usuário administrativo no sistema ERP.
 Execute este script uma vez para criar o usuário inicial.
 """
 
 import sys
 import os
+# Adiciona o diretório atual ao path para importar módulos locais
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from logica_banco import add_user, setup_database
 
 def criar_primeiro_usuario():
-    """Cria o primeiro usuário administrativo."""
+    """
+    Função interativa para criar o primeiro usuário administrativo.
+    Solicita dados via input, valida e cria o usuário no banco.
+    """
     print("=" * 50)
     print("CRIAÇÃO DO PRIMEIRO USUÁRIO")
     print("=" * 50)
@@ -23,12 +27,14 @@ def criar_primeiro_usuario():
     
     print("\nPor favor, insira os dados para o primeiro usuário:")
     
+    # Solicita nome de usuário
     while True:
         username = input("Nome de usuário (mínimo 3 caracteres): ").strip()
         if len(username) >= 3:
             break
         print("❌ Nome de usuário deve ter pelo menos 3 caracteres. Tente novamente.")
     
+    # Solicita senha
     while True:
         password = input("Senha (mínimo 6 caracteres): ").strip()
         if len(password) >= 6:
@@ -43,6 +49,7 @@ def criar_primeiro_usuario():
     
     print(f"\nCriando usuário '{username}'...")
     
+    # Chama função para adicionar usuário ao banco
     sucesso, mensagem = add_user(username, password)
     
     if sucesso:

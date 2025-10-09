@@ -1,6 +1,13 @@
-# ==============================================================================
+"""
+Sistema de Gestão ERP para Comércio
+-----------------------------------
+Este arquivo implementa a aplicação principal Flask, incluindo rotas, autenticação,
+operações de produtos, clientes, vendas, relatórios, uploads e exportações.
+Cada função e rota está documentada para facilitar o entendimento e manutenção.
+"""
+# ===============================================================================
 # 1. IMPORTS
-# ==============================================================================
+# ===============================================================================
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session, send_file
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from datetime import datetime
@@ -20,10 +27,14 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib import colors
 import sys
 import platform
-from Sistema_de_Gestao_ERP import logica_banco as db
+from Sistema_de_gestao_ERP import logica_banco as db
+# O módulo 'db' centraliza toda a lógica de acesso ao banco de dados e operações do sistema.
 
 def inicializar_admin():
-    """Tenta criar o usuário 'admin' se ele não existir."""
+    """
+    Tenta criar o usuário 'admin' se ele não existir no banco de dados.
+    Utilizado na inicialização da aplicação para garantir acesso administrativo.
+    """
     try:
         db.setup_database() # Garante que as tabelas existem
         admin_user = db.get_user_by_username('admin')
@@ -90,6 +101,7 @@ except ImportError as e:
 # 2. CONFIGURAÇÃO INICIAL
 # ==============================================================================
 app = Flask(__name__)
+# Chave secreta para sessões Flask
 app.secret_key = os.environ.get('SECRET_KEY', 'sua_chave_secreta_super_segura_aqui_2024')
 
 # Configuração do Flask-Login (DEVE VIR ANTES das rotas)
@@ -98,13 +110,16 @@ login_manager.init_app(app)
 login_manager.login_view = 'login' 
 login_manager.login_message = "Por favor, faça login para acessar esta página."
 login_manager.login_message_category = "warning"
+# Configuração do Flask-Login para autenticação de usuários
 
 # ==============================================================================
 # 3. FUNÇÕES ESSENCIAIS DO FLASK-LOGIN
 # ==============================================================================
 @login_manager.user_loader
 def load_user(user_id):
-    """Carrega o usuário a partir do ID."""
+    """
+    Função de callback do Flask-Login para carregar o usuário a partir do ID.
+    """
     try:
         user = db.get_user_by_id(int(user_id))
         if user:
@@ -120,7 +135,10 @@ def load_user(user_id):
 # Funções auxiliares de Data/Hora (Fuso de Brasília)
 # ==============================================================================
 def now_brasilia():
-    """Retorna a data/hora atual no fuso de Brasília (America/Sao_Paulo)."""
+    """
+    Retorna a data/hora atual no fuso de Brasília (America/Sao_Paulo).
+    Utilizado para exibir datas corretas no sistema.
+    """
     try:
         if ZoneInfo is not None:
             return datetime.now(ZoneInfo("America/Sao_Paulo"))
@@ -133,13 +151,17 @@ def now_brasilia():
 # 4. FUNÇÕES AUXILIARES DE SEGURANÇA E VALIDAÇÃO
 # ==============================================================================
 def sanitizar_input(texto):
-    """Remove caracteres perigosos e tags HTML."""
+    """
+    Remove caracteres perigosos e tags HTML de entradas do usuário.
+    """
     if not texto: return ""
     texto = re.sub(r'<[^>]*>', '', texto)
     return texto.strip()
 
 def validar_email(email):
-    """Valida formato de email."""
+    """
+    Valida o formato de e-mail usando expressão regular.
+    """
     if not email: return True
     pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
     return re.match(pattern, email) is not None
@@ -150,7 +172,9 @@ def validar_email(email):
 @app.route('/logout')
 @login_required
 def logout():
-    """Logout do usuário"""
+    """
+    Realiza o logout do usuário autenticado e limpa a sessão.
+    """
     username = current_user.username
     logout_user()
     session.clear()
@@ -159,7 +183,9 @@ def logout():
 
 @app.route('/cadastro', methods=['GET', 'POST'])
 def cadastro():
-    """Cadastro de novos usuários"""
+    """
+    Rota para cadastro de novos usuários no sistema.
+    """
     if current_user.is_authenticated:
         return redirect(url_for('dashboard'))
     
@@ -191,7 +217,9 @@ def cadastro():
 # ==============================================================================
 @app.route('/')
 def index():
-    """Página inicial - redireciona para login ou dashboard"""
+    """
+    Página inicial do sistema. Redireciona para login ou dashboard conforme autenticação.
+    """
     if current_user.is_authenticated:
         return redirect(url_for('dashboard'))
     return redirect(url_for('login'))
@@ -200,7 +228,9 @@ def index():
 # app.py - CORRIGIDO, na função login()
 @app.route('/entrar', methods=['GET', 'POST'])
 def login():
-    """Processamento do login"""
+    """
+    Rota de login do sistema. Processa autenticação do usuário.
+    """
     if current_user.is_authenticated:
         flash('Você já está logado!', 'info')
         return redirect(url_for('dashboard'))
@@ -230,7 +260,9 @@ def login():
 @app.route('/dashboard')
 @login_required
 def dashboard():
-    """Dashboard principal"""
+    """
+    Rota principal do dashboard. Exibe estatísticas e produtos recentes.
+    """
     try:
         estatisticas = db.get_estatisticas_gerais()
         produtos_recentes = db.listar_produtos()[:5]
@@ -251,7 +283,9 @@ def dashboard():
 @app.route('/upload', methods=['GET'])
 @login_required
 def upload_page():
-    """Página de upload - método GET"""
+    """
+    Página de upload de arquivos (GET).
+    """
     return '''
     <!DOCTYPE html>
     <html>
@@ -309,7 +343,9 @@ def upload_page():
 @app.route('/upload-post', methods=['POST'])
 @login_required
 def upload_file_post():
-    """Processar upload - método POST"""
+    """
+    Processa upload de arquivos enviados pelo usuário (POST).
+    """
     try:
         # Verificar se o arquivo foi enviado
         if 'file' not in request.files:
@@ -362,7 +398,9 @@ def upload_file_post():
 @app.route('/upload', methods=['POST'])
 @login_required
 def upload_file():
-    """Rota POST alternativa para /upload"""
+    """
+    Rota POST alternativa para /upload. Redireciona para upload_file_post.
+    """
     return redirect(url_for('upload_file_post'))
 
 # ==============================================================================
@@ -371,7 +409,9 @@ def upload_file():
 @app.route('/relatorios')
 @login_required
 def relatorios():
-    """Página principal de relatórios"""
+    """
+    Página principal de relatórios do sistema. Exibe estatísticas e movimentações.
+    """
     try:
         # Dados básicos
         estoque = db.listar_produtos()
@@ -448,7 +488,9 @@ def relatorios():
 @app.route('/relatorios/filtrar', methods=['POST'])
 @login_required
 def filtrar_relatorios():
-    """Filtrar relatórios por data"""
+    """
+    Rota para filtrar relatórios por data e tipo via AJAX/POST.
+    """
     try:
         data = request.get_json()
         data_inicio = data.get('data_inicio')
@@ -573,7 +615,9 @@ def filtrar_relatorios():
 @app.route('/produtos')
 @login_required
 def produtos():
-    """Página de produtos"""
+    """
+    Página de listagem de produtos cadastrados.
+    """
     try:
         lista_produtos = db.listar_produtos()
         
@@ -612,7 +656,9 @@ def produtos():
 @app.route('/produtos/adicionar', methods=['GET', 'POST'])
 @login_required
 def adicionar_produto():
-    """Adicionar produto"""
+    """
+    Rota para adicionar novo produto ao sistema.
+    """
     if request.method == 'POST':
         try:
             nome = sanitizar_input(request.form.get('nome', ''))
@@ -649,7 +695,9 @@ def adicionar_produto():
 @app.route('/produtos/editar/<int:id>', methods=['GET', 'POST'])
 @login_required
 def editar_produto(id):
-    """Editar produto"""
+    """
+    Rota para editar dados de um produto existente.
+    """
     produto_existente = db.buscar_produto_por_id(id)
     if not produto_existente:
         flash('Produto não encontrado.', 'danger')
@@ -691,7 +739,9 @@ def editar_produto(id):
 @app.route('/produtos/excluir/<int:id>', methods=['POST'])
 @login_required
 def excluir_produto(id):
-    """Excluir produto"""
+    """
+    Rota para excluir produto do sistema.
+    """
     try:
         sucesso, mensagem = db.excluir_produto(id)
         
@@ -709,7 +759,9 @@ def excluir_produto(id):
 @app.route('/buscar_produto_estoque', methods=['POST'])
 @login_required
 def buscar_produto_estoque():
-    """Busca de produtos para o estoque"""
+    """
+    Rota para busca de produtos no estoque via AJAX/POST.
+    """
     try:
         data = request.get_json()
         if not data:
@@ -734,7 +786,9 @@ def buscar_produto_estoque():
 @app.route('/buscar_produto_caixa', methods=['POST'])
 @login_required
 def buscar_produto_caixa():
-    """Busca de produto no caixa"""
+    """
+    Rota para busca de produto no caixa (PDV).
+    """
     try:
         codigo = request.form.get('codigo')
         if not codigo:
@@ -752,7 +806,9 @@ def buscar_produto_caixa():
 @app.route('/caixa/buscar_auto', methods=['POST'])
 @login_required
 def buscar_produto_caixa_auto():
-    """Busca automática de produtos no caixa"""
+    """
+    Rota para busca automática de produtos no caixa via AJAX/POST.
+    """
     try:
         dados = request.get_json() 
         if not dados:
@@ -792,7 +848,9 @@ def buscar_produto_caixa_auto():
 @app.route('/produtos_pesaveis')
 @login_required
 def produtos_pesaveis():
-    """Página de produtos pesáveis"""
+    """
+    Página de produtos pesáveis (vendidos por KG).
+    """
     produtos = db.listar_produtos_pesaveis()
 
     if produtos:
@@ -817,7 +875,9 @@ def produtos_pesaveis():
 @app.route('/produtos_pesaveis/adicionar', methods=['GET', 'POST'])
 @login_required
 def adicionar_produto_pesavel():
-    """Adicionar produto pesável"""
+    """
+    Rota para adicionar produto pesável ao sistema.
+    """
     if request.method == 'POST':
         try:
             produto_id = request.form.get('produto_id')
@@ -850,7 +910,9 @@ def adicionar_produto_pesavel():
 @app.route('/produtos_pesaveis/excluir/<int:id>', methods=['POST'])
 @login_required
 def excluir_produto_pesavel(id):
-    """Excluir produto pesável"""
+    """
+    Rota para excluir produto pesável do sistema.
+    """
     sucesso, mensagem = db.excluir_produto_pesavel(id)
     if sucesso:
         flash(mensagem, 'success')
@@ -861,7 +923,9 @@ def excluir_produto_pesavel(id):
 @app.route('/produtos_pesaveis/editar/<int:id>', methods=['GET', 'POST'])
 @login_required
 def editar_produto_pesavel(id):
-    """Editar produto pesável"""
+    """
+    Rota para editar dados de produto pesável.
+    """
     produto_pesavel = db.buscar_produto_pesavel_por_id(id)
     if not produto_pesavel:
         flash('Produto pesável não encontrado.', 'danger')
@@ -890,7 +954,9 @@ def editar_produto_pesavel(id):
 @app.route('/clientes')
 @login_required
 def clientes():
-    """Página de clientes"""
+    """
+    Página de listagem de clientes cadastrados.
+    """
     try:
         lista_clientes = db.listar_clientes()
         return render_template('clientes.html', clientes=lista_clientes)
@@ -902,7 +968,9 @@ def clientes():
 @app.route('/clientes/adicionar', methods=['GET', 'POST'])
 @login_required
 def adicionar_cliente():
-    """Adicionar cliente"""
+    """
+    Rota para adicionar novo cliente ao sistema.
+    """
     if request.method == 'POST':
         try:
             nome = sanitizar_input(request.form.get('nome', ''))
@@ -935,7 +1003,9 @@ def adicionar_cliente():
 @app.route('/clientes/editar/<int:id>', methods=['GET', 'POST'])
 @login_required
 def editar_cliente(id):
-    """Editar cliente"""
+    """
+    Rota para editar dados de um cliente existente.
+    """
     cliente_existente = db.buscar_cliente_por_id(id)
     if not cliente_existente:
         flash('Cliente não encontrado.', 'danger')
@@ -973,7 +1043,9 @@ def editar_cliente(id):
 @app.route('/clientes/excluir/<int:id>', methods=['POST'])
 @login_required
 def excluir_cliente(id):
-    """Excluir cliente"""
+    """
+    Rota para excluir cliente do sistema.
+    """
     try:
         sucesso, mensagem = db.excluir_cliente(id)
         
@@ -994,7 +1066,9 @@ def excluir_cliente(id):
 @app.route('/vendas')
 @login_required
 def vendas():
-    """Histórico de vendas"""
+    """
+    Página de histórico de vendas realizadas.
+    """
     try:
         vendas_historico = db.get_relatorio_vendas_detalhado()
         clientes = db.listar_clientes()
@@ -1036,7 +1110,9 @@ def vendas():
 @app.route('/caixa')
 @login_required
 def caixa():
-    """PDV - Ponto de Venda"""
+    """
+    Página do PDV (Ponto de Venda) para registrar vendas.
+    """
     try:
         produtos_disponiveis = db.listar_produtos()
         clientes_cadastrados = db.listar_clientes()
@@ -1056,7 +1132,9 @@ def caixa():
 @app.route('/caixa/finalizar', methods=['POST'])
 @login_required
 def finalizar_venda():
-    """Finalizar venda no caixa"""
+    """
+    Rota para finalizar venda no caixa (PDV).
+    """
     dados = request.get_json()
     if not dados:
         return jsonify({'success': False, 'mensagem': 'Dados não recebidos!'}), 400
@@ -1088,7 +1166,9 @@ def finalizar_venda():
 @app.route('/debug/vendas-detalhado')
 @login_required
 def debug_vendas_detalhado():
-    """Debug detalhado das vendas"""
+    """
+    Rota de debug para mostrar detalhes das vendas.
+    """
     try:
         vendas = db.get_relatorio_vendas_detalhado()
         
@@ -1108,7 +1188,9 @@ def debug_vendas_detalhado():
 @app.route('/vendas/excluir/<int:venda_id>', methods=['POST'])
 @login_required
 def excluir_venda(venda_id):
-    """Excluir venda"""
+    """
+    Rota para excluir venda do sistema.
+    """
     try:
         sucesso, mensagem = db.excluir_venda(venda_id)
         
@@ -1126,7 +1208,9 @@ def excluir_venda(venda_id):
 @app.route('/api/detalhes_venda/<int:venda_id>')
 @login_required
 def api_detalhes_venda(venda_id):
-    """API para detalhes de venda"""
+    """
+    API para retornar detalhes de uma venda específica.
+    """
     try:
         detalhes = db.get_venda_detalhada_por_id(venda_id)
         if detalhes:
@@ -1140,7 +1224,9 @@ def api_detalhes_venda(venda_id):
 @app.route('/vendas_filtradas', methods=['POST'])
 @login_required
 def vendas_filtradas():
-    """Filtrar vendas por data e cliente"""
+    """
+    Rota para filtrar vendas por data e cliente via AJAX/POST.
+    """
     try:
         data_inicio = request.json.get('data_inicio')
         data_fim = request.json.get('data_fim')
@@ -1192,7 +1278,9 @@ def vendas_filtradas():
 @app.route('/recibo/<int:venda_id>')
 @login_required
 def recibo(venda_id):
-    """Gera PDF de recibo"""
+    """
+    Gera PDF de recibo para uma venda específica.
+    """
     venda = db.get_venda_detalhada_por_id(venda_id)
     if not venda:
         flash("Venda não encontrada para gerar recibo.", 'danger')
@@ -1259,7 +1347,10 @@ def recibo(venda_id):
 # ==============================================================================
 
 def _formatar_linha(texto_esquerda, texto_direita, largura=32):
-    """Formata uma linha com alinhamento à esquerda/direita para largura fixa."""
+    """
+    Formata uma linha com alinhamento à esquerda/direita para largura fixa.
+    Utilizado na impressão de recibos em impressoras térmicas.
+    """
     esq = str(texto_esquerda)
     dir_ = str(texto_direita)
     max_esq = max(0, largura - len(dir_) - 1)
@@ -1267,7 +1358,9 @@ def _formatar_linha(texto_esquerda, texto_direita, largura=32):
     return f"{esq}{' ' * (largura - len(esq) - len(dir_))}{dir_}\n"
 
 def _gerar_recibo_texto(venda):
-    """Gera recibo em texto simples para impressoras térmicas 58mm (ESC/POS)."""
+    """
+    Gera recibo em texto simples para impressoras térmicas 58mm (ESC/POS).
+    """
     largura = 32  # caracteres por linha típico em 58mm
     linhas = []
     linhas.append("MERCADINHO KAIROS".center(largura) + "\n")
@@ -1295,7 +1388,10 @@ def _gerar_recibo_texto(venda):
     return ''.join(linhas)
 
 def _imprimir_windows(texto, printer_name=None):
-    """Envia texto RAW para a impressora padrão (Windows)."""
+    """
+    Envia texto RAW para a impressora padrão (Windows).
+    Utilizado para impressão direta de recibos.
+    """
     try:
         import win32print
         import win32ui
@@ -1323,7 +1419,9 @@ def _imprimir_windows(texto, printer_name=None):
 @app.route('/recibo/imprimir/<int:venda_id>', methods=['POST'])
 @login_required
 def imprimir_recibo_direto(venda_id):
-    """Imprime o recibo diretamente na impressora térmica (Windows)."""
+    """
+    Imprime o recibo diretamente na impressora térmica (Windows).
+    """
     if platform.system().lower() != 'windows':
         return jsonify({'success': False, 'mensagem': 'Impressão direta disponível apenas no Windows.'}), 400
 
@@ -1342,7 +1440,9 @@ def imprimir_recibo_direto(venda_id):
 @app.route('/exportar_excel')
 @login_required
 def exportar_excel():
-    """Exporta lista de produtos em CSV (compatível com Excel)."""
+    """
+    Exporta lista de produtos em CSV (compatível com Excel).
+    """
     try:
         produtos = db.listar_produtos()
         import csv
@@ -1373,7 +1473,9 @@ def exportar_excel():
 @app.route('/exportar_pdf')
 @login_required
 def exportar_pdf():
-    """Exporta lista de produtos em PDF simples."""
+    """
+    Exporta lista de produtos em PDF simples.
+    """
     try:
         produtos = db.listar_produtos()
         buffer = io.BytesIO()
@@ -1421,7 +1523,9 @@ def exportar_pdf():
 # ==============================================================================
 @app.context_processor
 def inject_template_vars():
-    """Injeta variáveis em todos os templates"""
+    """
+    Injeta variáveis globais em todos os templates renderizados.
+    """
     return {
         'current_year': datetime.now().year,
         'current_user': current_user
@@ -1431,7 +1535,9 @@ def inject_template_vars():
 # 15. INICIALIZAÇÃO E EXECUÇÃO
 # ==============================================================================
 def setup_app():
-    """Configura a aplicação"""
+    """
+    Configura a aplicação Flask e inicializa o banco de dados.
+    """
     try:
         if hasattr(db, 'setup_database'):
             if db.setup_database():
@@ -1446,11 +1552,16 @@ setup_app()
 
 # Para o Render
 def create_app():
+    """
+    Factory para criar a aplicação Flask (usado em deploys como Render).
+    """
     return app
 
 @app.route('/debug-routes')
 def debug_routes():
-    """Mostra todas as rotas disponíveis"""
+    """
+    Rota de debug para mostrar todas as rotas disponíveis na aplicação.
+    """
     routes = []
     for rule in app.url_map.iter_rules():
         if 'debug' not in rule.rule:  # Filtra para não poluir
@@ -1472,7 +1583,9 @@ def debug_routes():
 
 @app.route('/debug-todos-usuarios')
 def debug_todos_usuarios():
-    """Mostra todos os usuários no banco"""
+    """
+    Rota de debug para mostrar todos os usuários cadastrados no banco.
+    """
     try:
         # Tenta buscar o usuário admin diretamente
         admin_user = db.get_user_by_username('admin')
@@ -1500,7 +1613,9 @@ def debug_todos_usuarios():
 
 @app.route('/criar-admin-manual')
 def criar_admin_manual():
-    """Cria usuário admin manualmente"""
+    """
+    Rota de debug para criar usuário admin manualmente.
+    """
     from werkzeug.security import generate_password_hash
     
     try:
@@ -1525,7 +1640,9 @@ def criar_admin_manual():
     
 @app.route('/debug-banco')
 def debug_banco():
-    """Debug da estrutura do banco"""
+    """
+    Rota de debug para mostrar estrutura e métodos do banco de dados.
+    """
     try:
         info = {
             'tipo_banco': 'PostgreSQL',
@@ -1562,7 +1679,9 @@ def debug_banco():
 
 @app.route('/debug-usuario')
 def debug_usuario():
-    """Debug do sistema de usuários"""
+    """
+    Rota de debug para mostrar informações do sistema de usuários.
+    """
     from flask_login import current_user
     
     info = {
@@ -1601,7 +1720,9 @@ def debug_usuario():
 
 @app.route('/criar-admin')
 def criar_admin():
-    """Cria usuário admin temporário"""
+    """
+    Rota de debug para criar usuário admin temporário.
+    """
     try:
         # Verifica se já existe
         admin_user = db.get_user_by_username('admin')

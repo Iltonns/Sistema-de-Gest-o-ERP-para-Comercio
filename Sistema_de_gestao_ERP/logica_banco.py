@@ -2,32 +2,43 @@
 # 1. IMPORTS E CONFIGURAÇÃO
 # ==============================================================================
 import os
-import psycopg
-from psycopg.types.json import Json
-from psycopg.rows import dict_row
+import sqlite3
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_login import UserMixin
 from datetime import datetime
 import re
 
+# ===============================================================================
+# Este módulo implementa toda a lógica de acesso ao banco de dados e manipulação
+# dos dados do sistema ERP, incluindo autenticação, produtos, clientes, vendas,
+# relatórios e estatísticas. Cada função está documentada para facilitar o uso
+# e manutenção do sistema.
+# ===============================================================================
+
 # ==============================================================================
 # 2. CLASSES DE MODELO (Representação de Dados) - CORRIGIDAS
 # ==============================================================================
 class User(UserMixin):
-    """Modelo de Usuário para Flask-Login."""
+    """
+    Modelo de Usuário para autenticação no Flask-Login.
+    id: identificador único do usuário
+    username: nome de login
+    password_hash: hash da senha
+    """
     def __init__(self, id, username, password_hash=None):
         self.id = id
         self.username = username
         self.password_hash = password_hash
 
     def get_id(self):
+        """Retorna o ID do usuário como string (necessário para Flask-Login)."""
         return str(self.id)
     
     def verify_password(self, password):
+        """Verifica se a senha fornecida corresponde ao hash armazenado."""
         from werkzeug.security import check_password_hash
         print(f"🔐 Verificando senha - Hash no banco: {self.password_hash}")
         print(f"🔐 Senha fornecida: {password}")
-        
         if self.password_hash and check_password_hash(self.password_hash, password):
             print("✅ Senha válida!")
             return True
@@ -36,15 +47,23 @@ class User(UserMixin):
             return False
 
 class Produto:
+    """
+    Modelo de Produto para manipulação dos dados de produtos.
+    id: identificador único
+    nome: nome do produto
+    preco: valor unitário
+    quantidade: estoque disponível
+    codigo_barras: código de barras (opcional)
+    """
     def __init__(self, id, nome, preco, quantidade, codigo_barras=None):
         self.id = id
         self.nome = nome
         self.preco = preco
         self.quantidade = quantidade
         self.codigo_barras = codigo_barras
-        
+    
     def to_dict(self):
-        """Retorna o objeto Produto como um dicionário."""
+        """Retorna o objeto Produto como um dicionário para facilitar manipulação."""
         return {
             'id': self.id,
             'nome': self.nome,
@@ -54,6 +73,15 @@ class Produto:
         }
 
 class Cliente:
+    """
+    Modelo de Cliente para manipulação dos dados de clientes.
+    id: identificador único
+    nome: nome do cliente
+    telefone: telefone de contato
+    email: e-mail
+    cpf_cnpj: documento
+    endereco: endereço
+    """
     def __init__(self, id, nome, telefone=None, email=None, cpf_cnpj=None, endereco=None):
         self.id = id
         self.nome = nome
@@ -63,7 +91,7 @@ class Cliente:
         self.endereco = endereco
 
     def to_dict(self):
-        """Retorna o objeto Cliente como um dicionário."""
+        """Retorna o objeto Cliente como um dicionário para facilitar manipulação."""
         return {
             'id': self.id,
             'nome': self.nome,
@@ -77,31 +105,22 @@ class Cliente:
 # 3. CONEXÃO E SETUP DO BANCO DE DADOS - MODIFICADO PARA POSTGRESQL
 # ==============================================================================
 def get_db_connection():
-    """Cria e retorna uma conexão com o banco de dados PostgreSQL."""
+    """
+    Cria e retorna uma conexão com o banco de dados SQLite local.
+    """
     try:
-        database_url = os.environ.get('DATABASE_URL')
-
-        if database_url:
-            # PostgreSQL em produção (Render + Neon) - CONEXÃO ATUALIZADA
-            # Corrige a URL se necessário
-            if database_url.startswith('postgres://'):
-                database_url = database_url.replace('postgres://', 'postgresql://', 1)
-            
-            conn = psycopg.connect(database_url, row_factory=dict_row, sslmode='require') 
-            conn.autocommit = False
-            return conn
-        else:
-            # Fallback para SQLite local (desenvolvimento)
-            import sqlite3
-            conn = sqlite3.connect('loja.db')
-            conn.row_factory = sqlite3.Row
-            return conn
+        conn = sqlite3.connect('loja.db')
+        conn.row_factory = sqlite3.Row
+        return conn
     except Exception as e:
         print(f"❌ Erro na conexão com o banco: {e}")
         return None
 
 def setup_database():
-    """Cria tabelas se não existirem no PostgreSQL."""
+    """
+    Cria as tabelas necessárias no banco de dados caso não existam.
+    Também cria o usuário admin padrão se não existir.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -110,19 +129,19 @@ def setup_database():
             
         cursor = conn.cursor()
         
-        # Tabela Usuarios (para autenticação) - CORRIGIDO: usuarios (plural)
+        # Tabela Usuarios (para autenticação)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS usuarios (
-                id SERIAL PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL
             );
         """)
-        
+
         # Tabela Produtos
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS produtos (
-                id SERIAL PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nome TEXT NOT NULL,
                 preco REAL NOT NULL,
                 quantidade INTEGER NOT NULL,
@@ -133,7 +152,7 @@ def setup_database():
         # Tabela Clientes
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS clientes (
-                id SERIAL PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nome TEXT NOT NULL,
                 telefone TEXT,
                 email TEXT,
@@ -145,38 +164,38 @@ def setup_database():
         # Tabela Vendas (Transações)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS vendas (
-                id SERIAL PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 cliente_id INTEGER,
                 data_venda TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 total REAL NOT NULL,
                 forma_pagamento TEXT NOT NULL,
                 valor_pago REAL NOT NULL,
                 troco REAL NOT NULL,
-                FOREIGN KEY (cliente_id) REFERENCES clientes (id) ON DELETE SET NULL
+                FOREIGN KEY (cliente_id) REFERENCES clientes (id)
             );
         """)
 
         # Tabela ItensVendidos (Detalhes da Venda)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS itens_vendidos (
-                id SERIAL PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 venda_id INTEGER NOT NULL,
                 produto_id INTEGER NOT NULL,
                 quantidade INTEGER NOT NULL,
                 preco_unitario REAL NOT NULL,
-                FOREIGN KEY (venda_id) REFERENCES vendas (id) ON DELETE CASCADE,
+                FOREIGN KEY (venda_id) REFERENCES vendas (id),
                 FOREIGN KEY (produto_id) REFERENCES produtos (id)
             );
         """)
-        
+
         # Tabela Produtos Pesáveis
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS produtos_pesaveis (
-                id SERIAL PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 produto_id INTEGER NOT NULL,
                 preco_por_kg REAL NOT NULL,
                 codigo_personalizado TEXT UNIQUE,
-                FOREIGN KEY (produto_id) REFERENCES produtos (id) ON DELETE CASCADE
+                FOREIGN KEY (produto_id) REFERENCES produtos (id)
             );
         """)
         
@@ -186,13 +205,13 @@ def setup_database():
             # Criar usuário admin padrão
             password_hash = generate_password_hash('admin123')
             cursor.execute(
-                "INSERT INTO usuarios (username, password_hash) VALUES ('admin', %s)",
-                (password_hash,)
+                "INSERT INTO usuarios (username, password_hash) VALUES (?, ?)",
+                ('admin', password_hash)
             )
             print("✅ Usuário admin criado com senha: admin123")
         
         conn.commit()
-        print("✅ Banco de dados PostgreSQL configurado com sucesso.")
+        print("✅ Banco de dados SQLite configurado com sucesso.")
         return True
     except Exception as e:
         print(f"❌ Erro ao configurar o banco de dados: {e}")
@@ -207,41 +226,35 @@ def setup_database():
 # 4. FUNÇÕES DE AUTENTICAÇÃO (User) - CORRIGIDAS
 # ==============================================================================
 def add_user(username, password):
-    """Adiciona um novo usuário ao banco de dados."""
+    """
+    Adiciona um novo usuário ao banco de dados SQLite.
+    Realiza validação, hash da senha e retorna status da operação.
+    """
     if not username or not password:
         return False, "Nome de usuário e senha são obrigatórios."
-        
     conn = None
     try:
         conn = get_db_connection()
         if not conn:
             return False, "Erro de conexão com o banco."
-            
         cursor = conn.cursor()
-        
         # 1. HASH DA SENHA
         password_hash = generate_password_hash(password)
-
         # 2. Verifica se o usuário já existe
-        cursor.execute("SELECT id FROM usuarios WHERE username = %s", (username,))
+        cursor.execute("SELECT id FROM usuarios WHERE username = ?", (username,))
         if cursor.fetchone():
             return False, "Nome de usuário já existe."
-
-        # 3. INSERÇÃO COM RETURNING ID
+        # 3. INSERÇÃO
         cursor.execute(
-            "INSERT INTO usuarios (username, password_hash) VALUES (%s, %s) RETURNING id", 
+            "INSERT INTO usuarios (username, password_hash) VALUES (?, ?)", 
             (username, password_hash)
         )
-        
-        # 4. Recupera o ID Inserido
-        new_id = cursor.fetchone()
         conn.commit()
-        
+        new_id = cursor.lastrowid
         if new_id:
             return True, "Usuário cadastrado com sucesso!"
         else:
             return False, "Usuário cadastrado, mas ID não retornado corretamente."
-
     except Exception as e:
         print(f"❌ Erro ao adicionar usuário: {e}")
         if conn:
@@ -252,7 +265,10 @@ def add_user(username, password):
             conn.close()
 
 def get_user_by_username(username):
-    """Busca usuário pelo nome de usuário - CORRIGIDA"""
+    """
+    Busca usuário pelo nome de usuário.
+    Retorna instância User ou None.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -260,7 +276,7 @@ def get_user_by_username(username):
             return None
             
         cursor = conn.cursor()
-        cursor.execute("SELECT id, username, password_hash FROM usuarios WHERE username = %s", (username,))
+        cursor.execute("SELECT id, username, password_hash FROM usuarios WHERE username = ?", (username,))
         user_data = cursor.fetchone()
         
         if user_data:
@@ -286,7 +302,10 @@ def get_user_by_username(username):
             conn.close()
 
 def get_user_by_id(user_id):
-    """Busca usuário pelo ID - CORRIGIDA"""
+    """
+    Busca usuário pelo ID.
+    Retorna instância User ou None.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -294,7 +313,7 @@ def get_user_by_id(user_id):
             return None
             
         cursor = conn.cursor()
-        cursor.execute("SELECT id, username, password_hash FROM usuarios WHERE id = %s", (user_id,))
+        cursor.execute("SELECT id, username, password_hash FROM usuarios WHERE id = ?", (user_id,))
         user_data = cursor.fetchone()
         
         if user_data:
@@ -322,7 +341,10 @@ def get_user_by_id(user_id):
 # 5. FUNÇÕES DE VALIDAÇÃO - MANTIDAS
 # ==============================================================================
 def validar_preco(preco_str):
-    """Valida se a string é um preço válido e retorna o float."""
+    """
+    Valida se a string representa um preço válido.
+    Retorna tupla (True, valor) ou (False, 0.0).
+    """
     try:
         preco_float = float(str(preco_str).replace(',', '.'))
         if preco_float >= 0:
@@ -332,7 +354,10 @@ def validar_preco(preco_str):
         return False, 0.0
 
 def validar_quantidade(quantidade_str):
-    """Valida se a string é uma quantidade inteira válida."""
+    """
+    Valida se a string representa uma quantidade inteira válida.
+    Retorna tupla (True, valor) ou (False, 0).
+    """
     try:
         qtd_int = int(quantidade_str)
         if qtd_int >= 0:
@@ -346,7 +371,10 @@ def validar_quantidade(quantidade_str):
 # 6. FUNÇÕES DE PRODUTOS - ADAPTADAS
 # ==============================================================================
 def adicionar_produto(nome, preco, quantidade, codigo_barras):
-    """Adiciona um novo produto ao banco de dados."""
+    """
+    Adiciona um novo produto ao banco de dados.
+    Retorna status e mensagem.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -371,7 +399,10 @@ def adicionar_produto(nome, preco, quantidade, codigo_barras):
             conn.close()
 
 def atualizar_produto(id, nome, preco, quantidade, codigo_barras):
-    """Atualiza um produto existente."""
+    """
+    Atualiza os dados de um produto existente.
+    Retorna status e mensagem.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -399,7 +430,10 @@ def atualizar_produto(id, nome, preco, quantidade, codigo_barras):
             conn.close()
 
 def excluir_produto(id):
-    """Exclui um produto."""
+    """
+    Exclui um produto do banco de dados.
+    Retorna status e mensagem.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -425,7 +459,10 @@ def excluir_produto(id):
             conn.close()
 
 def listar_produtos():
-    """Lista todos os produtos, anotando se são pesáveis (KG)."""
+    """
+    Lista todos os produtos cadastrados, incluindo se são pesáveis (por KG).
+    Retorna lista de dicionários.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -484,7 +521,10 @@ def listar_produtos():
             conn.close()
 
 def buscar_produto_por_id(id):
-    """Busca um produto pelo ID."""
+    """
+    Busca um produto pelo ID.
+    Retorna dicionário ou None.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -521,7 +561,10 @@ def buscar_produto_por_id(id):
             conn.close()
 
 def buscar_produto_por_codigo(termo):
-    """Busca produto por código de barras ou código personalizado."""
+    """
+    Busca produto por código de barras, código personalizado ou ID.
+    Retorna dicionário ou None.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -592,7 +635,10 @@ def buscar_produto_por_codigo(termo):
             conn.close()
 
 def buscar_produtos_por_nome(termo):
-    """Busca produtos por nome parcial."""
+    """
+    Busca produtos por nome parcial ou código de barras.
+    Retorna lista de dicionários.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -641,7 +687,10 @@ def buscar_produtos_por_nome(termo):
 # 7. FUNÇÕES PARA PRODUTOS PESÁVEIS - ADAPTADAS
 # ==============================================================================
 def adicionar_produto_pesavel(produto_id, preco_por_kg, codigo_personalizado):
-    """Adiciona um produto à lista de produtos pesáveis."""
+    """
+    Adiciona um produto à lista de produtos pesáveis (vendidos por KG).
+    Retorna status e mensagem.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -666,7 +715,10 @@ def adicionar_produto_pesavel(produto_id, preco_por_kg, codigo_personalizado):
             conn.close()
 
 def buscar_produto_pesavel_por_codigo(codigo):
-    """Busca produto pesável pelo código personalizado."""
+    """
+    Busca produto pesável pelo código personalizado.
+    Retorna dicionário ou None.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -716,7 +768,10 @@ def buscar_produto_pesavel_por_codigo(codigo):
             conn.close()
 
 def listar_produtos_pesaveis():
-    """Lista todos os produtos pesáveis (por KG)."""
+    """
+    Lista todos os produtos pesáveis (vendidos por KG).
+    Retorna lista de dicionários.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -773,7 +828,10 @@ def listar_produtos_pesaveis():
             conn.close()
 
 def listar_produtos_para_associar():
-    """Lista produtos que ainda não são pesáveis."""
+    """
+    Lista produtos que ainda não são pesáveis (sem associação).
+    Retorna lista de dicionários.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -814,7 +872,10 @@ def listar_produtos_para_associar():
             conn.close()
 
 def excluir_produto_pesavel(id_pesavel):
-    """Remove a associação do produto pesável."""
+    """
+    Remove a associação de produto pesável.
+    Retorna status e mensagem.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -840,7 +901,10 @@ def excluir_produto_pesavel(id_pesavel):
 # 8. FUNÇÕES DE CLIENTES - ADAPTADAS
 # ==============================================================================
 def listar_clientes():
-    """Lista todos os clientes."""
+    """
+    Lista todos os clientes cadastrados.
+    Retorna lista de dicionários.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -870,7 +934,10 @@ def listar_clientes():
             conn.close()
 
 def buscar_cliente_por_id(id):
-    """Busca um cliente pelo ID."""
+    """
+    Busca um cliente pelo ID.
+    Retorna dicionário ou None.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -899,7 +966,10 @@ def buscar_cliente_por_id(id):
             conn.close()
 
 def adicionar_cliente(nome, telefone, email, cpf_cnpj, endereco):
-    """Adiciona um novo cliente ao banco de dados."""
+    """
+    Adiciona um novo cliente ao banco de dados.
+    Realiza validação de CPF/CNPJ e retorna status.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -929,7 +999,10 @@ def adicionar_cliente(nome, telefone, email, cpf_cnpj, endereco):
             conn.close()
 
 def atualizar_cliente(id, nome, telefone, email, cpf_cnpj, endereco):
-    """Atualiza um cliente existente."""
+    """
+    Atualiza os dados de um cliente existente.
+    Retorna status e mensagem.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -962,7 +1035,10 @@ def atualizar_cliente(id, nome, telefone, email, cpf_cnpj, endereco):
             conn.close()
 
 def excluir_cliente(id):
-    """Exclui um cliente."""
+    """
+    Exclui um cliente do banco de dados.
+    Retorna status e mensagem.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -990,7 +1066,10 @@ def excluir_cliente(id):
 # 9. FUNÇÕES DE VENDAS (PDV) - ADAPTADAS
 # ==============================================================================
 def registrar_venda_completa(cliente_id, itens_carrinho, total, forma_pagamento, valor_pago, troco):
-    """Registrar venda completa no banco de dados"""
+    """
+    Registra uma venda completa no banco de dados, incluindo itens vendidos e atualização de estoque.
+    Retorna o ID da venda e mensagem.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -1039,7 +1118,10 @@ def registrar_venda_completa(cliente_id, itens_carrinho, total, forma_pagamento,
             conn.close()
 
 def excluir_venda(venda_id):
-    """Exclui uma venda e reverte o estoque."""
+    """
+    Exclui uma venda e restaura o estoque dos produtos vendidos.
+    Retorna status e mensagem.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -1079,7 +1161,9 @@ def excluir_venda(venda_id):
             conn.close()
 
 def get_venda_detalhada_por_id(venda_id):
-    """Retorna todos os detalhes de uma venda."""
+    """
+    Retorna todos os detalhes de uma venda, incluindo itens vendidos e dados do cliente.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -1165,7 +1249,10 @@ def get_venda_detalhada_por_id(venda_id):
             conn.close()
 
 def get_vendas_por_periodo(data_inicio=None, data_fim=None):
-    """Buscar vendas por período"""
+    """
+    Busca vendas realizadas em um determinado período.
+    Retorna lista de vendas detalhadas.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -1260,7 +1347,9 @@ def get_vendas_por_periodo(data_inicio=None, data_fim=None):
 # 10. FUNÇÕES DE RELATÓRIOS E ESTATÍSTICAS - ADAPTADAS
 # ==============================================================================
 def get_relatorio_vendas_detalhado():
-    """Retorna o histórico detalhado de vendas."""
+    """
+    Retorna o histórico detalhado de vendas, incluindo itens vendidos e dados do cliente.
+    """
     conn = None
     try:
         conn = get_db_connection()
@@ -1336,7 +1425,10 @@ def get_relatorio_vendas_detalhado():
             conn.close()
 
 def get_estatisticas_gerais():
-    """Coleta e retorna estatísticas gerais para o Dashboard."""
+    """
+    Coleta e retorna estatísticas gerais do sistema para o Dashboard.
+    Inclui valores de estoque, total de produtos, clientes, vendas, transações, etc.
+    """
     conn = None
     try:
         conn = get_db_connection()

@@ -1,3 +1,7 @@
+{#
+    dashboard.html
+    Dashboard principal do sistema ERP. Exibe estatísticas, boas-vindas e resumo do dia.
+#}
 {% extends "base.html" %}
 
 {% block content %}
@@ -7,7 +11,7 @@
         <div class="row justify-content-center">
             <div class="col-lg-8">
                 <h1 class="display-4 fw-bold mb-3">Bem-vindo, {{ current_user.username }}! 👋</h1>
-                <p class="lead fs-4 mb-4">Sistema de gestão completo do Mercadinho Kairós</p>
+                <p class="lead fs-4 mb-4">Sistema de gestão completo ERP</p>
                 <div class="d-flex justify-content-center gap-3 flex-wrap">
                     <span class="badge bg-light text-primary fs-6 p-2">
                         <i class="fas fa-calendar-day me-1"></i>{{ now.strftime('%d/%m/%Y') }}
