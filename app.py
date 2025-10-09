@@ -1736,6 +1736,7 @@ def criar_admin():
     
 # Para desenvolvimento local
 if __name__ == '__main__':
+    app.run(debug=True)
     port = int(os.environ.get('PORT', 5000))
     debug_mode = os.environ.get('DEBUG', 'False').lower() == 'true'
     inicializar_admin()
