@@ -147,8 +147,9 @@ B. Modo Produção (Gunicorn)
 Bash
 
 # Executa a aplicação usando Gunicorn
-gunicorn -w 4 'app:create_app()'
-(Nota: O parâmetro 'app:create_app()' garante que o Flask App é criado corretamente para o Gunicorn, conforme definido em app.py).
+gunicorn -w 4 
+
+'app:create_app()' (Nota: O parâmetro 'app:create_app()' garante que o Flask App é criado corretamente para o Gunicorn, conforme definido em app.py).
 
 5. Credenciais Padrão
 Após a inicialização, você pode fazer login com as credenciais padrão, que são criadas se não existirem:
