@@ -1,9 +1,17 @@
 # Sistema de Gestão ERP completo
-⚠️ Esta é uma versão adaptada para demonstração
+##⚠️ Esta é uma versão adaptada para demonstração
 
-🔒 O projeto original contém implementações específicas do cliente
+##🔒 O projeto original contém implementações específicas do cliente
 
 O Sistema de Gestão ERP para Comércio é uma aplicação web desenvolvida em Python com Flask, projetada para gerenciar as operações de um pequeno comércio ou mercadinho (PDV, Estoque, Clientes e Relatórios).
+
+# 🛠 Processo de Desenvolvimento
+
+## Este projeto foi desenvolvido utilizando metodologias modernas, incluindo:
+- Versionamento com Git
+- Documentação técnica
+- **Uso estratégico de IA para otimização de código**
+- Testes e validações manuais
 
 # 🚀 Funcionalidades Principais
 O projeto oferece um conjunto robusto de ferramentas para o controle administrativo e operacional do negócio:
